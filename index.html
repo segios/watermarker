@@ -13,13 +13,13 @@
           <p class="eyebrow">Browser-only watermark editor</p>
           <h1>Watermark Studio</h1>
           <p class="hero-copy">
-            Upload a photo, pick a preset, tune the typography, and export the
-            result. Everything stays in your browser.
+            Upload a photo or PDF, pick a preset, tune the typography, and
+            export the result. Everything stays in your browser.
           </p>
         </div>
         <label class="primary-upload" for="imageInput">
           <span>Choose photo</span>
-          <input id="imageInput" type="file" accept="image/*" />
+          <input id="imageInput" type="file" accept="image/*,.pdf,application/pdf" />
         </label>
       </header>
 
@@ -43,10 +43,10 @@
             <canvas id="previewCanvas" width="1200" height="750"></canvas>
             <div class="empty-state" id="emptyState">
               <div class="empty-art"></div>
-              <h3>Drop a photo here</h3>
+              <h3>Drop a photo or PDF here</h3>
               <p>
-                Supports JPG, PNG, WebP, and any other image your browser can
-                decode.
+                Supports JPG, PNG, WebP, PDF, and any other image your browser
+                can decode.
               </p>
             </div>
           </div>
@@ -56,6 +56,10 @@
               Download PNG
             </button>
             <button id="resetBtn" class="action-btn" type="button">Reset style</button>
+            <button id="clearBtn" class="action-btn" type="button" disabled>Clear file</button>
+            <button id="zoomOutBtn" class="action-btn" type="button" disabled>Zoom out</button>
+            <button id="zoomResetBtn" class="action-btn" type="button" disabled>100%</button>
+            <button id="zoomInBtn" class="action-btn" type="button" disabled>Zoom in</button>
           </div>
         </section>
 
@@ -194,7 +198,8 @@
         </aside>
       </main>
     </div>
-
+    <script src="./vendor/pdf-lib.min.js"></script>
+    <script src="./vendor/pdf.min.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>

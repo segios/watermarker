@@ -6,6 +6,10 @@ const elements = {
   imageMeta: document.getElementById("imageMeta"),
   downloadBtn: document.getElementById("downloadBtn"),
   resetBtn: document.getElementById("resetBtn"),
+  clearBtn: document.getElementById("clearBtn"),
+  zoomOutBtn: document.getElementById("zoomOutBtn"),
+  zoomResetBtn: document.getElementById("zoomResetBtn"),
+  zoomInBtn: document.getElementById("zoomInBtn"),
   presetSelect: document.getElementById("presetSelect"),
   watermarkText: document.getElementById("watermarkText"),
   fontFamily: document.getElementById("fontFamily"),
@@ -36,6 +40,13 @@ const elements = {
 };
 
 const ctx = elements.previewCanvas.getContext("2d");
+const PDF_PREVIEW_SCALE = 1.3;
+const PDF_EXPORT_SCALE = 1.75;
+const PDF_WORKER_PATH = "./vendor/pdf.worker.min.js";
+
+if (window.pdfjsLib) {
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDF_WORKER_PATH;
+}
 
 const defaultStyle = {
   preset: "signature",
@@ -190,8 +201,19 @@ const presetStyles = {
 };
 
 const state = {
-  image: null,
+  assetType: null,
   imageName: "",
+  previewSource: null,
+  pdfBytes: null,
+  pdfPageCount: 0,
+  zoom: 1,
+  pan: {
+    active: false,
+    startX: 0,
+    startY: 0,
+    scrollLeft: 0,
+    scrollTop: 0,
+  },
   style: { ...defaultStyle },
 };
 
@@ -240,16 +262,30 @@ function applyPreset(name) {
 
 function setEmptyState(isEmpty) {
   elements.emptyState.classList.toggle("hidden", !isEmpty);
+  elements.previewCanvas.classList.toggle("is-hidden", isEmpty);
   elements.downloadBtn.disabled = isEmpty;
+  elements.clearBtn.disabled = isEmpty;
+  elements.zoomOutBtn.disabled = isEmpty;
+  elements.zoomResetBtn.disabled = isEmpty;
+  elements.zoomInBtn.disabled = isEmpty;
+  elements.dropZone.classList.toggle("has-asset", !isEmpty);
+  elements.downloadBtn.textContent = state.assetType === "pdf" ? "Download PDF" : "Download PNG";
 }
 
 function updateMeta() {
-  if (!state.image) {
+  if (!state.previewSource) {
     elements.imageMeta.textContent = "No image loaded";
     return;
   }
 
-  elements.imageMeta.textContent = `${state.imageName} - ${state.image.width} x ${state.image.height}`;
+  if (state.assetType === "pdf") {
+    const { width, height } = getSourceDimensions(state.previewSource);
+    elements.imageMeta.textContent = `${state.imageName} - ${state.pdfPageCount} pages - preview ${width} x ${height}`;
+    return;
+  }
+
+  const { width, height } = getSourceDimensions(state.previewSource);
+  elements.imageMeta.textContent = `${state.imageName} - ${width} x ${height}`;
 }
 
 function getLines() {
@@ -265,6 +301,32 @@ function getLines() {
 
 function getFontSize(width, height) {
   return Math.max(18, Math.round((Math.min(width, height) * state.style.sizeRatio) / 100));
+}
+
+function getSourceDimensions(source) {
+  if (!source) {
+    return { width: 0, height: 0 };
+  }
+
+  return {
+    width: source.naturalWidth || source.width,
+    height: source.naturalHeight || source.height,
+  };
+}
+
+function syncPreviewScale() {
+  const { width, height } = getSourceDimensions(state.previewSource);
+
+  if (!width || !height) {
+    elements.zoomResetBtn.textContent = "100%";
+    elements.previewCanvas.style.width = "";
+    elements.previewCanvas.style.height = "";
+    return;
+  }
+
+  elements.previewCanvas.style.width = `${Math.round(width * state.zoom)}px`;
+  elements.previewCanvas.style.height = `${Math.round(height * state.zoom)}px`;
+  elements.zoomResetBtn.textContent = `${Math.round(state.zoom * 100)}%`;
 }
 
 function getFontString(fontSize) {
@@ -435,42 +497,44 @@ function renderPlaceholder() {
   ctx.fillRect(0, 0, width, height);
 }
 
-function render() {
-  if (!state.image) {
-    renderPlaceholder();
-    setEmptyState(true);
-    updateMeta();
-    return;
-  }
-
-  const width = state.image.width;
-  const height = state.image.height;
-  elements.previewCanvas.width = width;
-  elements.previewCanvas.height = height;
-
-  ctx.clearRect(0, 0, width, height);
-  ctx.drawImage(state.image, 0, 0, width, height);
-
+function drawWatermarkLayer(context, width, height) {
   const lines = getLines();
   if (lines.length === 0) {
-    setEmptyState(false);
-    updateMeta();
     return;
   }
 
   const fontSize = getFontSize(width, height);
 
-  ctx.save();
-  ctx.globalAlpha = state.style.opacity / 100;
-  prepareTextStyle(ctx, fontSize);
+  context.save();
+  context.globalAlpha = state.style.opacity / 100;
+  prepareTextStyle(context, fontSize);
 
   if (state.style.tiled) {
-    drawRepeatedWatermark(ctx, width, height, lines, fontSize);
+    drawRepeatedWatermark(context, width, height, lines, fontSize);
   } else {
-    drawSingleWatermark(ctx, width, height, lines, fontSize);
+    drawSingleWatermark(context, width, height, lines, fontSize);
   }
 
-  ctx.restore();
+  context.restore();
+}
+
+function render() {
+  if (!state.previewSource) {
+    renderPlaceholder();
+    setEmptyState(true);
+    updateMeta();
+    syncPreviewScale();
+    return;
+  }
+
+  const { width, height } = getSourceDimensions(state.previewSource);
+  elements.previewCanvas.width = width;
+  elements.previewCanvas.height = height;
+
+  ctx.clearRect(0, 0, width, height);
+  ctx.drawImage(state.previewSource, 0, 0, width, height);
+  drawWatermarkLayer(ctx, width, height);
+  syncPreviewScale();
 
   setEmptyState(false);
   updateMeta();
@@ -482,7 +546,98 @@ function updateStyle(patch) {
   render();
 }
 
-function readFile(file) {
+function clearLoadedAsset() {
+  state.assetType = null;
+  state.imageName = "";
+  state.previewSource = null;
+  state.pdfBytes = null;
+  state.pdfPageCount = 0;
+  state.zoom = 1;
+  state.pan.active = false;
+  elements.imageInput.value = "";
+  elements.dropZone.scrollLeft = 0;
+  elements.dropZone.scrollTop = 0;
+  elements.dropZone.classList.remove("is-panning");
+  render();
+}
+
+function setZoom(nextZoom) {
+  const clampedZoom = Math.min(4, Math.max(0.25, nextZoom));
+  state.zoom = clampedZoom;
+  syncPreviewScale();
+}
+
+function zoomBy(delta) {
+  if (!state.previewSource) {
+    return;
+  }
+
+  setZoom(state.zoom + delta);
+}
+
+function resetZoom() {
+  if (!state.previewSource) {
+    return;
+  }
+
+  setZoom(1);
+}
+
+function isPdfFile(file) {
+  return file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+}
+
+function hasPdfSupport() {
+  return Boolean(window.pdfjsLib && window.PDFLib);
+}
+
+function clonePdfBytes(bytesOrBuffer) {
+  if (bytesOrBuffer instanceof Uint8Array) {
+    return new Uint8Array(bytesOrBuffer);
+  }
+
+  return new Uint8Array(bytesOrBuffer.slice(0));
+}
+
+function openPdfDocument(bytes) {
+  return window.pdfjsLib.getDocument({
+    data: clonePdfBytes(bytes),
+  }).promise;
+}
+
+async function renderPdfPageToCanvas(pdfDocument, pageNumber, scale) {
+  const page = await pdfDocument.getPage(pageNumber);
+  const viewport = page.getViewport({ scale });
+  const canvas = document.createElement("canvas");
+  const canvasContext = canvas.getContext("2d");
+
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+
+  await page.render({
+    canvasContext,
+    viewport,
+  }).promise;
+
+  return canvas;
+}
+
+async function loadPdfPreview(bytes, fileName) {
+  const pdfDocument = await openPdfDocument(bytes);
+  const previewCanvas = await renderPdfPageToCanvas(pdfDocument, 1, PDF_PREVIEW_SCALE);
+
+  state.assetType = "pdf";
+  state.imageName = fileName;
+  state.previewSource = previewCanvas;
+  state.pdfBytes = bytes;
+  state.pdfPageCount = pdfDocument.numPages;
+  state.zoom = 1;
+  elements.dropZone.scrollLeft = 0;
+  elements.dropZone.scrollTop = 0;
+  render();
+}
+
+function loadImagePreview(file) {
   if (!file) {
     return;
   }
@@ -490,16 +645,47 @@ function readFile(file) {
   const objectUrl = URL.createObjectURL(file);
   const image = new Image();
   image.onload = () => {
-    state.image = image;
+    state.assetType = "image";
     state.imageName = file.name;
+    state.previewSource = image;
+    state.pdfBytes = null;
+    state.pdfPageCount = 0;
+    state.zoom = 1;
+    elements.dropZone.scrollLeft = 0;
+    elements.dropZone.scrollTop = 0;
     render();
     URL.revokeObjectURL(objectUrl);
   };
   image.src = objectUrl;
 }
 
+async function readFile(file) {
+  if (!file) {
+    return;
+  }
+
+  if (isPdfFile(file)) {
+    if (!hasPdfSupport()) {
+      elements.imageMeta.textContent = "PDF tools did not load. Reload the page and try again.";
+      return;
+    }
+
+    elements.imageMeta.textContent = "Loading PDF preview...";
+    try {
+      const buffer = await file.arrayBuffer();
+      await loadPdfPreview(buffer, file.name);
+    } catch (error) {
+      console.error(error);
+      elements.imageMeta.textContent = "Could not open that PDF.";
+    }
+    return;
+  }
+
+  loadImagePreview(file);
+}
+
 function downloadImage() {
-  if (!state.image) {
+  if (!state.previewSource) {
     return;
   }
 
@@ -518,20 +704,133 @@ function downloadImage() {
   }, "image/png");
 }
 
+async function canvasToJpegBytes(canvas, quality = 0.92) {
+  const blob = await new Promise((resolve) => {
+    canvas.toBlob(resolve, "image/jpeg", quality);
+  });
+
+  if (!blob) {
+    throw new Error("Could not encode canvas as JPEG.");
+  }
+
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+async function downloadPdf() {
+  if (!state.pdfBytes || !hasPdfSupport()) {
+    return;
+  }
+
+  const originalLabel = elements.downloadBtn.textContent;
+  elements.downloadBtn.disabled = true;
+  elements.downloadBtn.textContent = "Preparing PDF...";
+
+  try {
+    const sourceDocument = await openPdfDocument(state.pdfBytes);
+    const outputDocument = await window.PDFLib.PDFDocument.create();
+
+    for (let index = 1; index <= sourceDocument.numPages; index += 1) {
+      elements.imageMeta.textContent = `Watermarking PDF page ${index} of ${sourceDocument.numPages}...`;
+      const pageCanvas = await renderPdfPageToCanvas(sourceDocument, index, PDF_EXPORT_SCALE);
+      drawWatermarkLayer(pageCanvas.getContext("2d"), pageCanvas.width, pageCanvas.height);
+
+      const jpegBytes = await canvasToJpegBytes(pageCanvas);
+      const embeddedImage = await outputDocument.embedJpg(jpegBytes);
+      const page = outputDocument.addPage([pageCanvas.width, pageCanvas.height]);
+
+      page.drawImage(embeddedImage, {
+        x: 0,
+        y: 0,
+        width: pageCanvas.width,
+        height: pageCanvas.height,
+      });
+    }
+
+    const pdfBytes = await outputDocument.save();
+    const blob = new Blob([pdfBytes], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const name = state.imageName.replace(/\.[^.]+$/, "") || "watermarked-document";
+    link.href = url;
+    link.download = `${name}-watermarked.pdf`;
+    link.click();
+    URL.revokeObjectURL(url);
+    updateMeta();
+  } catch (error) {
+    console.error(error);
+    elements.imageMeta.textContent = "Could not export the PDF.";
+  } finally {
+    elements.downloadBtn.disabled = false;
+    elements.downloadBtn.textContent = originalLabel;
+  }
+}
+
+function downloadCurrentAsset() {
+  if (state.assetType === "pdf") {
+    downloadPdf();
+    return;
+  }
+
+  downloadImage();
+}
+
 function bindControls() {
   elements.imageInput.addEventListener("change", (event) => {
     readFile(event.target.files?.[0]);
+    event.target.value = "";
   });
 
   elements.dropZone.addEventListener("click", () => {
+    if (state.previewSource) {
+      return;
+    }
+
     elements.imageInput.click();
   });
 
   elements.dropZone.addEventListener("keydown", (event) => {
+    if (state.previewSource) {
+      return;
+    }
+
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       elements.imageInput.click();
     }
+  });
+
+  elements.dropZone.addEventListener("mousedown", (event) => {
+    if (!state.previewSource || event.button !== 0) {
+      return;
+    }
+
+    state.pan.active = true;
+    state.pan.startX = event.clientX;
+    state.pan.startY = event.clientY;
+    state.pan.scrollLeft = elements.dropZone.scrollLeft;
+    state.pan.scrollTop = elements.dropZone.scrollTop;
+    elements.dropZone.classList.add("is-panning");
+    event.preventDefault();
+  });
+
+  window.addEventListener("mousemove", (event) => {
+    if (!state.pan.active) {
+      return;
+    }
+
+    const deltaX = event.clientX - state.pan.startX;
+    const deltaY = event.clientY - state.pan.startY;
+    elements.dropZone.scrollLeft = state.pan.scrollLeft - deltaX;
+    elements.dropZone.scrollTop = state.pan.scrollTop - deltaY;
+  });
+
+  window.addEventListener("mouseup", () => {
+    if (!state.pan.active) {
+      return;
+    }
+
+    state.pan.active = false;
+    elements.dropZone.classList.remove("is-panning");
   });
 
   elements.presetSelect.addEventListener("change", (event) => {
@@ -624,8 +923,12 @@ function bindControls() {
     updateStyle({ tiled: false });
   });
 
-  elements.downloadBtn.addEventListener("click", downloadImage);
+  elements.downloadBtn.addEventListener("click", downloadCurrentAsset);
   elements.resetBtn.addEventListener("click", () => applyPreset(state.style.preset));
+  elements.clearBtn.addEventListener("click", clearLoadedAsset);
+  elements.zoomOutBtn.addEventListener("click", () => zoomBy(-0.1));
+  elements.zoomResetBtn.addEventListener("click", resetZoom);
+  elements.zoomInBtn.addEventListener("click", () => zoomBy(0.1));
 
   ["dragenter", "dragover"].forEach((eventName) => {
     elements.dropZone.addEventListener(eventName, (event) => {
