@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Watermark Studio</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">Browser-only watermark editor</p>
+          <h1>Watermark Studio</h1>
+          <p class="hero-copy">
+            Upload a photo, pick a preset, tune the typography, and export the
+            result. Everything stays in your browser.
+          </p>
+        </div>
+        <label class="primary-upload" for="imageInput">
+          <span>Choose photo</span>
+          <input id="imageInput" type="file" accept="image/*" />
+        </label>
+      </header>
+
+      <main class="workspace">
+        <section class="preview-card">
+          <div class="card-header">
+            <div>
+              <p class="section-kicker">Preview</p>
+              <h2>Your image</h2>
+            </div>
+            <div class="preview-meta" id="imageMeta">No image loaded</div>
+          </div>
+
+          <div
+            class="canvas-shell"
+            id="dropZone"
+            role="button"
+            tabindex="0"
+            aria-label="Choose a photo or drop one here"
+          >
+            <canvas id="previewCanvas" width="1200" height="750"></canvas>
+            <div class="empty-state" id="emptyState">
+              <div class="empty-art"></div>
+              <h3>Drop a photo here</h3>
+              <p>
+                Supports JPG, PNG, WebP, and any other image your browser can
+                decode.
+              </p>
+            </div>
+          </div>
+
+          <div class="preview-actions">
+            <button id="downloadBtn" class="action-btn action-btn-strong" disabled>
+              Download PNG
+            </button>
+            <button id="resetBtn" class="action-btn" type="button">Reset style</button>
+          </div>
+        </section>
+
+        <aside class="controls-card">
+          <div class="card-header">
+            <div>
+              <p class="section-kicker">Controls</p>
+              <h2>Watermark settings</h2>
+            </div>
+            <p class="browser-note">No backend required</p>
+          </div>
+
+          <div class="control-grid">
+            <label class="control full">
+              <span>Preset</span>
+              <select id="presetSelect">
+                <option value="signature">Signature corner</option>
+                <option value="stamp">Confidential stamp</option>
+                <option value="diagonal">Diagonal repeat</option>
+                <option value="mesh">Protection mesh</option>
+                <option value="bottombar">Bottom title</option>
+                <option value="minimal">Minimal corner</option>
+              </select>
+            </label>
+
+            <label class="control full">
+              <span>Watermark text</span>
+              <textarea id="watermarkText" rows="3">Photo by Your Name</textarea>
+            </label>
+
+            <label class="control">
+              <span>Font family</span>
+              <select id="fontFamily">
+                <option value="Georgia, serif">Georgia</option>
+                <option value="'Trebuchet MS', sans-serif">Trebuchet MS</option>
+                <option value="'Palatino Linotype', serif">Palatino</option>
+                <option value="'Courier New', monospace">Courier New</option>
+                <option value="'Brush Script MT', cursive">Brush Script</option>
+                <option value="Verdana, sans-serif">Verdana</option>
+              </select>
+            </label>
+
+            <label class="control">
+              <span>Position</span>
+              <select id="positionSelect">
+                <option value="top-left">Top left</option>
+                <option value="top-center">Top center</option>
+                <option value="top-right">Top right</option>
+                <option value="center">Center</option>
+                <option value="bottom-left">Bottom left</option>
+                <option value="bottom-center">Bottom center</option>
+                <option value="bottom-right">Bottom right</option>
+              </select>
+            </label>
+
+            <label class="control">
+              <span>Color</span>
+              <input id="textColor" type="color" value="#ffffff" />
+            </label>
+
+            <label class="control">
+              <span>Outline color</span>
+              <input id="outlineColor" type="color" value="#111827" />
+            </label>
+
+            <label class="control">
+              <span>Opacity <strong id="opacityValue">32%</strong></span>
+              <input id="opacityRange" type="range" min="5" max="100" value="32" />
+            </label>
+
+            <label class="control">
+              <span>Size <strong id="sizeValue">7%</strong></span>
+              <input id="sizeRange" type="range" min="2" max="18" value="7" />
+            </label>
+
+            <label class="control">
+              <span>Angle <strong id="rotationValue">-16 deg</strong></span>
+              <input id="rotationRange" type="range" min="-90" max="90" value="-16" />
+            </label>
+
+            <label class="control">
+              <span>Margin <strong id="marginValue">4%</strong></span>
+              <input id="marginRange" type="range" min="1" max="12" value="4" />
+            </label>
+
+            <label class="control">
+              <span>Letter spacing <strong id="spacingValue">2 px</strong></span>
+              <input id="spacingRange" type="range" min="0" max="20" value="2" />
+            </label>
+
+            <label class="control">
+              <span>Repeat horizontal <strong id="tileGapXValue">8%</strong></span>
+              <input id="tileGapXRange" type="range" min="2" max="30" value="8" />
+            </label>
+
+            <label class="control">
+              <span>Repeat vertical <strong id="tileGapYValue">8%</strong></span>
+              <input id="tileGapYRange" type="range" min="2" max="30" value="8" />
+            </label>
+
+            <label class="toggle">
+              <input id="boldToggle" type="checkbox" checked />
+              <span>Bold</span>
+            </label>
+
+            <label class="toggle">
+              <input id="italicToggle" type="checkbox" />
+              <span>Italic</span>
+            </label>
+
+            <label class="toggle">
+              <input id="uppercaseToggle" type="checkbox" />
+              <span>Uppercase</span>
+            </label>
+
+            <label class="toggle">
+              <input id="underlineToggle" type="checkbox" />
+              <span>Underline</span>
+            </label>
+
+            <label class="toggle">
+              <input id="shadowToggle" type="checkbox" checked />
+              <span>Shadow</span>
+            </label>
+
+            <label class="toggle">
+              <input id="outlineToggle" type="checkbox" checked />
+              <span>Outline</span>
+            </label>
+
+            <label class="toggle full">
+              <input id="tileToggle" type="checkbox" />
+              <span>Repeat across image</span>
+            </label>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
